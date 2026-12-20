@@ -130,10 +130,16 @@ def test_generate_all_stage2_figures(tmp_path: Path):
     reason="plotly and nicegui are required for dashboard tests",
 )
 def test_dashboard_plotly_builders():
+    from predictive_policing.prediction.adapter import (
+        PredictionRequest,
+        Zone17BaselinePredictor,
+    )
     from predictive_policing.visualization.dashboard import (
         _create_fallback_demo_data,
         build_plotly_crime_trends,
         build_plotly_cube_heatmap,
+        build_plotly_driver_chart,
+        build_plotly_prediction_map,
         build_plotly_spatial_map,
     )
 
@@ -160,3 +166,20 @@ def test_dashboard_plotly_builders():
     trends_fig = build_plotly_crime_trends(cube)
     assert trends_fig is not None
     assert len(trends_fig.data) == 5
+
+    predictor = Zone17BaselinePredictor(graph=graph, cube=cube)
+    pred_res = predictor.predict(
+        PredictionRequest(
+            division="Okuta Elerinla",
+            target_date="2026-12-21",
+            time_window="16:00 - 20:00 (Evening Rush)",
+            risk_factors=["Highway Corridor"],
+        )
+    )
+    pred_map = build_plotly_prediction_map(graph, pred_res)
+    assert pred_map is not None
+    assert len(pred_map.data) >= 2
+
+    driver_chart = build_plotly_driver_chart(pred_res)
+    assert driver_chart is not None
+    assert len(driver_chart.data) == 1
