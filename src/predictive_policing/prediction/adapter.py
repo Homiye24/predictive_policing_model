@@ -10,6 +10,7 @@ Provides:
 
 from __future__ import annotations
 
+import hashlib
 from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
@@ -99,6 +100,7 @@ class PredictionResult:
     category_probabilities: dict[str, float]
     top_risk_drivers: list[tuple[str, float]]
     explanation: str
+    patrol_recommendation: str
     model_source: str
 
 
@@ -248,6 +250,22 @@ class Zone17BaselinePredictor:
             f"Primary drivers: {rf_str}, with spatial spillover links to {nearby_str}."
         )
 
+        if risk_level == "HIGH":
+            patrol_recommendation = (
+                f"Deploy 2 rapid-response patrol units to {request.division} during "
+                f"{request.time_window} and place {nearby_str} checkpoints on standby."
+            )
+        elif risk_level == "MEDIUM":
+            patrol_recommendation = (
+                f"Schedule targeted visibility patrols in {request.division} during "
+                f"{request.time_window} focusing on {rf_str}."
+            )
+        else:
+            patrol_recommendation = (
+                f"Maintain standard community patrol coverage in {request.division}; "
+                "no emergency reallocation required."
+            )
+
         return PredictionResult(
             where_division=request.division,
             where_lat=lat,
@@ -262,8 +280,96 @@ class Zone17BaselinePredictor:
             category_probabilities=probs,
             top_risk_drivers=normalized_drivers,
             explanation=explanation,
+            patrol_recommendation=patrol_recommendation,
             model_source="Zone 17 Spatial-Temporal Baseline Adapter (Plug-and-Play Ready)",
         )
+
+    def predict_zone_ranking(
+        self,
+        *,
+        target_date: str,
+        time_window: str,
+        risk_factors: list[str] | None = None,
+    ) -> list[PredictionResult]:
+        """Rank all Zone 17 divisions from highest to lowest predicted risk."""
+        results = [
+            self.predict(
+                PredictionRequest(
+                    division=div,
+                    target_date=target_date,
+                    time_window=time_window,
+                    risk_factors=list(risk_factors or []),
+                )
+            )
+            for div in self.graph.node_names
+        ]
+        results.sort(key=lambda r: r.risk_score, reverse=True)
+        return results
+
+
+def extract_entities_from_narrative(
+    text: str,
+    divisions: list[str],
+    categories: list[str],
+) -> dict[str, object]:
+    """Extract structured policing attributes from a free-text or voice-dictated narrative."""
+    lowered = text.lower()
+    extracted: dict[str, object] = {}
+
+    for div in divisions:
+        if div.lower() in lowered:
+            extracted["division"] = div
+            break
+
+    category_keywords = {
+        "Armed Robbery": ("robbery", "robbed", "robbers", "snatch", "hijack", "gunmen"),
+        "Burglary": ("burglary", "broke into", "break-in", "shop broken", "house broken"),
+        "Theft": ("theft", "stole", "stolen", "pickpocket", "shoplift", "phone stolen"),
+        "Assault": ("assault", "attack", "fight", "beaten", "stabbed", "injured"),
+        "Homicide": ("homicide", "murder", "killed", "dead body", "corpse"),
+    }
+    for cat in categories:
+        if cat.lower() in lowered:
+            extracted["crime_category"] = cat
+            break
+    if "crime_category" not in extracted:
+        for cat, kws in category_keywords.items():
+            if cat in categories and any(kw in lowered for kw in kws):
+                extracted["crime_category"] = cat
+                break
+
+    if any(w in lowered for w in ("gun", "pistol", "rifle", "ak-47", "firearm", "shot")):
+        extracted["weapon_used"] = "Firearm"
+        extracted["severity"] = "Critical"
+    elif any(w in lowered for w in ("cutlass", "knife", "machete", "dagger")):
+        extracted["weapon_used"] = "Cutlass / Knife"
+        extracted["severity"] = "High"
+    elif any(w in lowered for w in ("stick", "iron", "rod", "bottle", "club")):
+        extracted["weapon_used"] = "Blunt Object"
+        extracted["severity"] = "Medium"
+
+    detected_risks: list[str] = []
+    risk_keywords = {
+        "Poor Street Lighting": ("dark", "no light", "poor lighting", "unlit", "blackout"),
+        "Highway Corridor": ("highway", "expressway", "junction", "road", "transit"),
+        "Market Day / High Crowd": ("market", "crowd", "busy", "festival", "garage"),
+        "Late Night Hours": ("night", "midnight", "11pm", "12am", "1am", "2am", "late"),
+        "Isolated Area": ("isolated", "bush", "lonely", "farm", "quiet"),
+        "Border / Transit Route": ("border", "checkpoint", "boundary", "interstate"),
+        "Commercial / Bank Zone": ("bank", "atm", "pos", "commercial", "shop"),
+    }
+    for rf_label, kws in risk_keywords.items():
+        if any(kw in lowered for kw in kws):
+            detected_risks.append(rf_label)
+    if detected_risks:
+        extracted["risk_factors"] = detected_risks
+
+    if any(w in lowered for w in ("two men", "male suspect", "men ", "boy", "guy", "he ")):
+        extracted["offender_gender"] = "Male"
+    elif any(w in lowered for w in ("female suspect", "woman ", "lady", "she ")):
+        extracted["offender_gender"] = "Female"
+
+    return extracted
 
 
 class FieldReportStore:
@@ -285,6 +391,7 @@ class FieldReportStore:
         "offender_gender",
         "victim_gender",
         "incident_summary",
+        "evidence_hash",
     )
 
     def __init__(self, csv_path: Path | str = "data/processed/field_reports.csv") -> None:
@@ -322,9 +429,16 @@ class FieldReportStore:
         seq = len(existing) + 1
         case_id = f"Z17-{now.strftime('%Y%m%d')}-{seq:04d}"
 
+        submitted_at = now.strftime("%Y-%m-%d %H:%M WAT")
+        summary_clean = incident_summary.strip() or "No narrative provided."
+        hash_payload = (
+            f"{case_id}|{submitted_at}|{division}|{latitude:.5f}|{longitude:.5f}|{summary_clean}"
+        )
+        evidence_hash = hashlib.sha256(hash_payload.encode("utf-8")).hexdigest()[:12].upper()
+
         record: dict[str, str | float] = {
             "case_id": case_id,
-            "submitted_at": now.strftime("%Y-%m-%d %H:%M WAT"),
+            "submitted_at": submitted_at,
             "submitted_by_role": submitted_by_role,
             "division": division,
             "latitude": round(float(latitude), 5),
@@ -337,7 +451,8 @@ class FieldReportStore:
             "risk_factors": "; ".join(risk_factors) if risk_factors else "None specified",
             "offender_gender": offender_gender,
             "victim_gender": victim_gender,
-            "incident_summary": incident_summary.strip() or "No narrative provided.",
+            "incident_summary": summary_clean,
+            "evidence_hash": evidence_hash,
         }
 
         updated = pd.concat([existing, pd.DataFrame([record])], ignore_index=True)

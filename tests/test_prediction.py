@@ -7,6 +7,7 @@ from predictive_policing.prediction.adapter import (
     FieldReportStore,
     PredictionRequest,
     Zone17BaselinePredictor,
+    extract_entities_from_narrative,
 )
 from predictive_policing.spatial_temporal.aggregation import (
     SpatiotemporalCube,
@@ -113,3 +114,29 @@ def test_field_report_store_roundtrip(tmp_path: Path):
     assert df.loc[0, "offender_gender"] == "Male"
     assert df.loc[0, "victim_gender"] == "Male"
     assert "Highway Corridor" in df.loc[0, "risk_factors"]
+    assert len(str(df.loc[0, "evidence_hash"])) == 12
+
+
+def test_narrative_entity_extraction_and_zone_ranking():
+    graph, cube = _make_sample_graph_and_cube()
+    extracted = extract_entities_from_narrative(
+        "Armed robbery near Akure North highway junction at night, two men with gun, dark unlit road.",
+        divisions=graph.node_names,
+        categories=cube.categories,
+    )
+    assert extracted["division"] == "Akure North"
+    assert extracted["crime_category"] == "Armed Robbery"
+    assert extracted["weapon_used"] == "Firearm"
+    assert extracted["offender_gender"] == "Male"
+    assert "Highway Corridor" in extracted["risk_factors"]
+    assert "Poor Street Lighting" in extracted["risk_factors"]
+
+    predictor = Zone17BaselinePredictor(graph=graph, cube=cube)
+    ranking = predictor.predict_zone_ranking(
+        target_date="2026-12-21",
+        time_window="20:00 - 00:00 (Night)",
+        risk_factors=["Highway Corridor"],
+    )
+    assert len(ranking) == 3
+    assert ranking[0].risk_score >= ranking[1].risk_score >= ranking[2].risk_score
+    assert ranking[0].patrol_recommendation

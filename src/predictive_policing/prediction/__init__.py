@@ -11,6 +11,7 @@ from predictive_policing.prediction.adapter import (
     PredictionResult,
     PredictorBackend,
     Zone17BaselinePredictor,
+    extract_entities_from_narrative,
 )
 
 __all__ = [
@@ -24,4 +25,5 @@ __all__ = [
     "PredictionResult",
     "PredictorBackend",
     "Zone17BaselinePredictor",
+    "extract_entities_from_narrative",
 ]

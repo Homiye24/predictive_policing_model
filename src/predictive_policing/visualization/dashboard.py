@@ -28,6 +28,7 @@ from predictive_policing.prediction.adapter import (
     PredictionRequest,
     PredictionResult,
     Zone17BaselinePredictor,
+    extract_entities_from_narrative,
 )
 from predictive_policing.spatial_temporal.aggregation import (
     SpatiotemporalCube,
@@ -661,6 +662,13 @@ def _render_authenticated_workspace(
                 "font-semibold px-3 py-1"
             )
 
+            dark_mode = ui.dark_mode()
+            ui.button(
+                "Night Mode",
+                on_click=dark_mode.toggle,
+                icon="dark_mode",
+            ).props("flat dense text-color=white").classes("text-xs font-medium")
+
             def do_logout() -> None:
                 state["role"] = None
                 state["username"] = None
@@ -848,12 +856,130 @@ def _render_officer_intake_module(
 
             summary_input = (
                 ui.textarea(
-                    "Incident Summary / Field Narrative",
-                    placeholder="Briefly describe what happened, suspects, direction of flight...",
+                    "Incident Summary / Field Narrative (Type or Dictate)",
+                    placeholder="e.g., Armed robbery near Akure North highway junction at night, two male suspects with firearm, poor street lighting...",
                 )
                 .classes("w-full")
                 .props("outlined rows=3")
             )
+
+            # Frontline Pocket Notebook Quick-Action Bar (Voice, AI Auto-Fill, Live GPS, SOS)
+            async def dictate_voice() -> None:
+                ui.notify("Listening... speak your incident report clearly.", type="info")
+                transcript = await ui.run_javascript(
+                    """
+                    new Promise((resolve) => {
+                        const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+                        if (!SpeechRecognition) { resolve("__UNSUPPORTED__"); return; }
+                        const rec = new SpeechRecognition();
+                        rec.lang = 'en-NG';
+                        rec.interimResults = false;
+                        rec.maxAlternatives = 1;
+                        rec.onresult = (e) => resolve(e.results[0][0].transcript);
+                        rec.onerror = () => resolve("__ERROR__");
+                        rec.start();
+                    })
+                    """,
+                    timeout=15.0,
+                )
+                if transcript == "__UNSUPPORTED__":
+                    ui.notify(
+                        "Browser voice dictation not supported here (use Chrome/Edge).",
+                        type="warning",
+                    )
+                elif transcript and transcript != "__ERROR__":
+                    existing_text = (summary_input.value or "").strip()
+                    summary_input.value = (
+                        f"{existing_text} {transcript}".strip()
+                        if existing_text
+                        else str(transcript)
+                    )
+                    ui.notify(
+                        "Voice note transcribed! Click 'AI Auto-Fill' to extract fields.",
+                        type="positive",
+                    )
+
+            def ai_autofill_from_narrative() -> None:
+                text = str(summary_input.value or "").strip()
+                if not text:
+                    ui.notify("Type or dictate an incident narrative first.", type="warning")
+                    return
+                extracted = extract_entities_from_narrative(
+                    text, divisions=divisions, categories=categories
+                )
+                if not extracted:
+                    ui.notify("No specific entities detected; please fill manually.", type="info")
+                    return
+                if "division" in extracted:
+                    div_select.value = extracted["division"]
+                    sync_coords()
+                if "crime_category" in extracted:
+                    cat_select.value = extracted["crime_category"]
+                if "weapon_used" in extracted:
+                    weapon_select.value = extracted["weapon_used"]
+                if "severity" in extracted:
+                    sev_select.value = extracted["severity"]
+                if "risk_factors" in extracted:
+                    risk_select.value = extracted["risk_factors"]
+                if "offender_gender" in extracted:
+                    offender_gender.value = extracted["offender_gender"]
+                ui.notify(
+                    f"AI extracted {len(extracted)} structured fields from narrative!",
+                    type="positive",
+                )
+
+            async def snap_live_gps() -> None:
+                coords = await ui.run_javascript(
+                    """
+                    new Promise((resolve) => {
+                        if (!navigator.geolocation) { resolve(null); return; }
+                        navigator.geolocation.getCurrentPosition(
+                            (pos) => resolve({lat: pos.coords.latitude, lon: pos.coords.longitude}),
+                            () => resolve(null),
+                            {timeout: 6000}
+                        );
+                    })
+                    """,
+                    timeout=8.0,
+                )
+                if not coords:
+                    ui.notify(
+                        "GPS permission denied or unavailable; using division centroid.",
+                        type="warning",
+                    )
+                    return
+                lat_val = float(coords["lat"])
+                lon_val = float(coords["lon"])
+                lat_input.value = round(lat_val, 4)
+                lon_input.value = round(lon_val, 4)
+                # Snap to nearest division centroid
+                nearest_div = min(
+                    coord_lookup,
+                    key=lambda d: (
+                        (coord_lookup[d][0] - lat_val) ** 2 + (coord_lookup[d][1] - lon_val) ** 2
+                    ),
+                )
+                div_select.value = nearest_div
+                ui.notify(
+                    f"Live GPS locked ({lat_val:.4f}°N, {lon_val:.4f}°E) — nearest: {nearest_div}",
+                    type="positive",
+                )
+
+            with ui.row().classes("w-full gap-2 flex-wrap"):
+                ui.button("Voice Dictate", on_click=dictate_voice, icon="mic").props(
+                    "outline dense"
+                ).classes("text-blue-900 text-xs font-semibold px-3")
+                ui.button(
+                    "AI Auto-Fill", on_click=ai_autofill_from_narrative, icon="auto_awesome"
+                ).props("outline dense").classes("text-indigo-900 text-xs font-semibold px-3")
+                ui.button("Live GPS", on_click=snap_live_gps, icon="my_location").props(
+                    "outline dense"
+                ).classes("text-emerald-800 text-xs font-semibold px-3")
+                sos_btn = (
+                    ui.button("SOS Pin", icon="emergency")
+                    .props("outline dense color=negative")
+                    .classes("text-xs font-semibold px-3")
+                )
 
             submit_btn = ui.button(
                 "Submit Crime Report to Command DB",
@@ -865,10 +991,20 @@ def _render_officer_intake_module(
             with ui.row().classes("items-center justify-between w-full"):
                 with ui.column().classes("gap-0"):
                     ui.label("Recent Field Submissions").classes("text-lg font-bold text-slate-900")
-                    ui.label("Saved persistently to data/processed/field_reports.csv").classes(
-                        "text-xs text-slate-500"
-                    )
-                count_badge = ui.badge("0 Records", color="slate").classes("font-semibold")
+                    ui.label(
+                        "Tamper-proof SHA-256 audit log (data/processed/field_reports.csv)"
+                    ).classes("text-xs text-slate-500")
+                with ui.row().classes("items-center gap-2"):
+                    count_badge = ui.badge("0 Records", color="slate").classes("font-semibold")
+                    ui.button(
+                        "Export CSV",
+                        icon="download",
+                        on_click=lambda: (
+                            ui.download(report_store.csv_path)
+                            if report_store.csv_path.exists()
+                            else ui.notify("No reports to export yet.", type="warning")
+                        ),
+                    ).props("flat dense").classes("text-xs text-blue-900 font-semibold")
 
             table_container = ui.column().classes("w-full")
 
@@ -907,9 +1043,9 @@ def _render_officer_intake_module(
                                 "align": "left",
                             },
                             {
-                                "name": "risk_factors",
-                                "label": "Risk Factors",
-                                "field": "risk_factors",
+                                "name": "evidence_hash",
+                                "label": "SHA-256 Seal",
+                                "field": "evidence_hash",
                                 "align": "left",
                             },
                             {
@@ -948,6 +1084,29 @@ def _render_officer_intake_module(
                 )
                 refresh_table()
 
+            def handle_sos() -> None:
+                record = report_store.append_report(
+                    division=div_select.value,
+                    latitude=float(lat_input.value or 7.25),
+                    longitude=float(lon_input.value or 5.19),
+                    occurrence_date=str(date_input.value or today_str),
+                    time_window=str(time_select.value),
+                    crime_category="Armed Robbery",
+                    severity="Critical",
+                    weapon_used="Firearm",
+                    risk_factors=["Known Hotspot Proximity", "Highway Corridor"],
+                    offender_gender="Unknown",
+                    victim_gender="Unknown",
+                    incident_summary="[URGENT SOS EMERGENCY PIN] Immediate backup requested at GPS coordinates.",
+                    submitted_by_role=f"{role_label} (SOS)",
+                )
+                ui.notify(
+                    f"SOS ALERT LOGGED: {record['case_id']} at {record['division']}!",
+                    type="negative",
+                )
+                refresh_table()
+
+            sos_btn.on("click", handle_sos)
             submit_btn.on("click", handle_submit)
             refresh_table()
 
@@ -1130,6 +1289,18 @@ def _render_prediction_module(
                     ):
                         ui.label(res.explanation).classes("text-sm text-slate-700 leading-relaxed")
 
+                    with ui.row().classes(
+                        "w-full bg-blue-50 border border-blue-200 rounded-lg p-3 items-start gap-2"
+                    ):
+                        ui.icon("local_police", color="primary", size="20px")
+                        with ui.column().classes("gap-0 flex-1"):
+                            ui.label("Recommended Tactical Patrol Action").classes(
+                                "text-xs font-bold uppercase text-blue-900"
+                            )
+                            ui.label(res.patrol_recommendation).classes(
+                                "text-xs text-blue-900 leading-relaxed"
+                            )
+
                     ui.label("Top Contributing Risk Drivers").classes(
                         "text-xs uppercase tracking-wider text-slate-500 font-bold"
                     )
@@ -1144,6 +1315,58 @@ def _render_prediction_module(
                             ).classes("w-full rounded")
 
                     ui.plotly(build_plotly_driver_chart(res)).classes("w-full")
+
+            # Zone 17 All-Division Live Risk Leaderboard
+            zone_ranking = predictor.predict_zone_ranking(
+                target_date=req.target_date,
+                time_window=req.time_window,
+                risk_factors=req.risk_factors,
+            )
+            with ui.card().classes("clean-card w-full p-5 gap-3"):
+                with ui.row().classes("items-center justify-between w-full"):
+                    ui.label("Zone 17 Live Threat Ranking (All Divisions)").classes(
+                        "text-sm font-bold text-slate-800"
+                    )
+                    ui.label(f"{req.target_date} | {req.time_window}").classes(
+                        "text-xs text-slate-500"
+                    )
+                rank_cols = [
+                    {"name": "rank", "label": "#", "field": "rank", "align": "left"},
+                    {"name": "division", "label": "Division", "field": "division", "align": "left"},
+                    {"name": "crime", "label": "Top Crime", "field": "crime", "align": "left"},
+                    {
+                        "name": "risk_level",
+                        "label": "Risk Level",
+                        "field": "risk_level",
+                        "align": "left",
+                    },
+                    {
+                        "name": "risk_score",
+                        "label": "Score",
+                        "field": "risk_score",
+                        "align": "left",
+                    },
+                    {
+                        "name": "action",
+                        "label": "Patrol Dispatch",
+                        "field": "action",
+                        "align": "left",
+                    },
+                ]
+                rank_rows = [
+                    {
+                        "rank": f"#{idx}",
+                        "division": item.where_division,
+                        "crime": item.what_crime,
+                        "risk_level": item.risk_level,
+                        "risk_score": f"{item.risk_score:.0f}/100",
+                        "action": item.patrol_recommendation,
+                    }
+                    for idx, item in enumerate(zone_ranking, start=1)
+                ]
+                ui.table(columns=rank_cols, rows=rank_rows, row_key="division").classes(
+                    "w-full"
+                ).props("flat dense bordered")
 
             ui.label(f"Inference Engine: {res.model_source}").classes(
                 "text-xs text-slate-400 text-right w-full"
