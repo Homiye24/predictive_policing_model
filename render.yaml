@@ -1,0 +1,8 @@
+services:
+  - type: web
+    name: zone17-predictive-policing
+    runtime: docker
+    plan: free
+    envVars:
+      - key: PORT
+        value: "8080"
