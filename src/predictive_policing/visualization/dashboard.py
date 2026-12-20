@@ -463,16 +463,41 @@ def _inject_clean_styles() -> None:
         <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
         <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
         <style>
+            * { box-sizing: border-box; }
             body {
                 font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
                 background-color: #f1f5f9;
                 color: #0f172a;
+                overflow-x: hidden;
+            }
+            body.body--dark {
+                background-color: #0f172a;
+                color: #f8fafc;
             }
             .clean-card {
                 background: #ffffff;
                 border: 1px solid #e2e8f0;
                 border-radius: 14px;
                 box-shadow: 0 1px 3px rgba(15, 23, 42, 0.05);
+                min-width: 0;
+            }
+            body.body--dark .clean-card {
+                background: #1e293b;
+                border-color: #334155;
+                color: #f1f5f9;
+            }
+            body.body--dark .text-slate-900,
+            body.body--dark .text-slate-800,
+            body.body--dark .text-slate-700 {
+                color: #f1f5f9 !important;
+            }
+            body.body--dark .text-slate-600,
+            body.body--dark .text-slate-500 {
+                color: #94a3b8 !important;
+            }
+            body.body--dark .bg-slate-50 {
+                background-color: #0f172a !important;
+                border-color: #334155 !important;
             }
         </style>
         """
@@ -606,17 +631,24 @@ def _render_login_view(
             state["username"] = role_key
             on_login()
 
-        with ui.row().classes("w-full gap-3"):
+        with ui.element("div").classes("w-full grid grid-cols-1 sm:grid-cols-2 gap-3"):
             ui.button(
                 "Officer (Input Only)",
                 on_click=lambda: quick_enter("officer"),
                 icon="badge",
-            ).props("outline").classes("flex-1 text-blue-900 text-xs font-semibold")
+            ).props("outline").classes("w-full text-blue-900 text-xs font-semibold py-2")
             ui.button(
                 "Admin (Full AI)",
                 on_click=lambda: quick_enter("admin"),
                 icon="admin_panel_settings",
-            ).props("outline").classes("flex-1 text-indigo-900 text-xs font-semibold")
+            ).props("outline").classes("w-full text-indigo-900 text-xs font-semibold py-2")
+
+        with ui.element("div").classes(
+            "w-full bg-slate-50 border border-slate-200 rounded-lg p-3 text-xs text-slate-600"
+        ):
+            ui.label("Demo Credentials:").classes("font-bold text-slate-700 mb-1")
+            ui.label("• Officer: officer / zone17officer")
+            ui.label("• Admin: admin / zone17admin")
 
         mode_text = "Demo Mode (Baseline)" if using_demo else "Real Processed Data Active"
         ui.label(f"System Status: {mode_text}").classes(
@@ -640,19 +672,19 @@ def _render_authenticated_workspace(
 
     # Clean Header Bar
     with ui.row().classes(
-        "w-full bg-slate-900 text-white px-6 py-3 items-center justify-between shadow-sm"
+        "w-full bg-slate-900 text-white px-4 sm:px-6 py-3 items-center justify-between flex-wrap gap-3 shadow-sm"
     ):
         with ui.row().classes("items-center gap-3"):
             ui.icon("shield", size="28px").classes("text-amber-400")
             with ui.column().classes("gap-0"):
                 ui.label("Police Zone 17 Predictive Policing").classes(
-                    "text-lg font-bold leading-tight"
+                    "text-base sm:text-lg font-bold leading-tight"
                 )
                 ui.label("Ondo & Ekiti State Commands | Decision Support").classes(
                     "text-xs text-slate-300"
                 )
 
-        with ui.row().classes("items-center gap-3"):
+        with ui.row().classes("items-center gap-2 flex-wrap"):
             if using_demo:
                 ui.badge("DEMO PREVIEW", color="amber").classes("text-slate-900 font-bold")
             else:
@@ -679,11 +711,15 @@ def _render_authenticated_workspace(
             ).classes("text-xs font-medium")
 
     # Main Content Container
-    with ui.column().classes("w-full max-w-7xl mx-auto px-6 py-6 gap-6"):
+    with ui.column().classes("w-full max-w-7xl mx-auto px-3 sm:px-6 py-4 sm:py-6 gap-5"):
         if is_admin:
-            with ui.tabs().classes(
-                "w-full bg-white rounded-xl border border-slate-200 px-3 text-slate-700 font-semibold"
-            ) as main_tabs:
+            with (
+                ui.tabs()
+                .classes(
+                    "w-full bg-white rounded-xl border border-slate-200 px-2 text-slate-700 font-semibold"
+                )
+                .props("mobile-arrows outside-arrows dense") as main_tabs
+            ):
                 tab_predict = ui.tab("Crime Prediction (Admin)", icon="psychology")
                 tab_intake = ui.tab("Officer Data Collection", icon="edit_note")
                 tab_analytics = ui.tab("Spatial-Temporal Analytics", icon="insights")
@@ -745,10 +781,10 @@ def _render_officer_intake_module(
     ]
     today_str = datetime.now(tz=LAGOS_TZ).strftime("%Y-%m-%d")
 
-    with ui.row().classes("w-full gap-6 items-start flex-wrap lg:flex-nowrap"):
+    with ui.element("div").classes("w-full grid grid-cols-1 lg:grid-cols-2 gap-5 items-start"):
         # Left Card: Incident Entry Form
-        with ui.card().classes("clean-card w-full lg:w-1/2 p-6 gap-4"):
-            with ui.row().classes("items-center justify-between w-full"):
+        with ui.card().classes("clean-card w-full p-4 sm:p-6 gap-4"):
+            with ui.row().classes("items-center justify-between w-full flex-wrap gap-2"):
                 with ui.column().classes("gap-0"):
                     ui.label("Field Crime Incident Intake").classes(
                         "text-lg font-bold text-slate-900"
@@ -760,28 +796,28 @@ def _render_officer_intake_module(
 
             ui.separator()
 
-            with ui.row().classes("w-full gap-3"):
+            with ui.element("div").classes("w-full grid grid-cols-1 sm:grid-cols-2 gap-3"):
                 div_select = (
                     ui.select(divisions, value=divisions[0], label="Division / Outpost")
-                    .classes("flex-1")
+                    .classes("w-full")
                     .props("outlined dense")
                 )
                 date_input = (
                     ui.input("Occurrence Date", value=today_str)
-                    .classes("w-40")
+                    .classes("w-full")
                     .props("outlined dense type=date")
                 )
 
             init_lat, init_lon = coord_lookup[divisions[0]]
-            with ui.row().classes("w-full gap-3"):
+            with ui.element("div").classes("w-full grid grid-cols-1 sm:grid-cols-3 gap-3"):
                 lat_input = (
                     ui.number("Latitude (°N)", value=round(init_lat, 4), format="%.4f")
-                    .classes("flex-1")
+                    .classes("w-full")
                     .props("outlined dense")
                 )
                 lon_input = (
                     ui.number("Longitude (°E)", value=round(init_lon, 4), format="%.4f")
-                    .classes("flex-1")
+                    .classes("w-full")
                     .props("outlined dense")
                 )
                 time_select = (
@@ -790,7 +826,7 @@ def _render_officer_intake_module(
                         value=TIME_WINDOW_OPTIONS[4],
                         label="Time Window",
                     )
-                    .classes("flex-1")
+                    .classes("w-full")
                     .props("outlined dense")
                 )
 
@@ -801,15 +837,15 @@ def _render_officer_intake_module(
 
             div_select.on("update:model-value", lambda _: sync_coords())
 
-            with ui.row().classes("w-full gap-3"):
+            with ui.element("div").classes("w-full grid grid-cols-1 sm:grid-cols-3 gap-3"):
                 cat_select = (
                     ui.select(categories, value=categories[0], label="Crime Category")
-                    .classes("flex-1")
+                    .classes("w-full")
                     .props("outlined dense")
                 )
                 sev_select = (
                     ui.select(list(SEVERITY_OPTIONS), value="Medium", label="Severity")
-                    .classes("w-36")
+                    .classes("w-full")
                     .props("outlined dense")
                 )
                 weapon_select = (
@@ -818,7 +854,7 @@ def _render_officer_intake_module(
                         value=WEAPON_OPTIONS[0],
                         label="Weapon Used",
                     )
-                    .classes("flex-1")
+                    .classes("w-full")
                     .props("outlined dense")
                 )
 
@@ -834,14 +870,14 @@ def _render_officer_intake_module(
                 .props("outlined dense use-chips")
             )
 
-            with ui.row().classes("w-full gap-3"):
+            with ui.element("div").classes("w-full grid grid-cols-1 sm:grid-cols-2 gap-3"):
                 offender_gender = (
                     ui.select(
                         list(GENDER_OPTIONS),
                         value="Unknown",
                         label="Offender Gender",
                     )
-                    .classes("flex-1")
+                    .classes("w-full")
                     .props("outlined dense")
                 )
                 victim_gender = (
@@ -850,7 +886,7 @@ def _render_officer_intake_module(
                         value="Unknown",
                         label="Victim Gender",
                     )
-                    .classes("flex-1")
+                    .classes("w-full")
                     .props("outlined dense")
                 )
 
@@ -965,20 +1001,20 @@ def _render_officer_intake_module(
                     type="positive",
                 )
 
-            with ui.row().classes("w-full gap-2 flex-wrap"):
+            with ui.element("div").classes("w-full grid grid-cols-2 sm:grid-cols-4 gap-2"):
                 ui.button("Voice Dictate", on_click=dictate_voice, icon="mic").props(
                     "outline dense"
-                ).classes("text-blue-900 text-xs font-semibold px-3")
+                ).classes("w-full text-blue-900 text-xs font-semibold")
                 ui.button(
                     "AI Auto-Fill", on_click=ai_autofill_from_narrative, icon="auto_awesome"
-                ).props("outline dense").classes("text-indigo-900 text-xs font-semibold px-3")
+                ).props("outline dense").classes("w-full text-indigo-900 text-xs font-semibold")
                 ui.button("Live GPS", on_click=snap_live_gps, icon="my_location").props(
                     "outline dense"
-                ).classes("text-emerald-800 text-xs font-semibold px-3")
+                ).classes("w-full text-emerald-800 text-xs font-semibold")
                 sos_btn = (
                     ui.button("SOS Pin", icon="emergency")
                     .props("outline dense color=negative")
-                    .classes("text-xs font-semibold px-3")
+                    .classes("w-full text-xs font-semibold")
                 )
 
             submit_btn = ui.button(
@@ -987,8 +1023,8 @@ def _render_officer_intake_module(
             ).classes("w-full bg-blue-900 text-white font-semibold py-2.5 rounded-lg")
 
         # Right Card: Recent Field Reports Table
-        with ui.card().classes("clean-card w-full lg:w-1/2 p-6 gap-4"):
-            with ui.row().classes("items-center justify-between w-full"):
+        with ui.card().classes("clean-card w-full p-4 sm:p-6 gap-4"):
+            with ui.row().classes("items-center justify-between w-full flex-wrap gap-2"):
                 with ui.column().classes("gap-0"):
                     ui.label("Recent Field Submissions").classes("text-lg font-bold text-slate-900")
                     ui.label(
@@ -1055,11 +1091,12 @@ def _render_officer_intake_module(
                                 "align": "left",
                             },
                         ]
-                        ui.table(
-                            columns=cols,
-                            rows=recent.to_dict("records"),
-                            row_key="case_id",
-                        ).classes("w-full").props("flat dense bordered")
+                        with ui.element("div").classes("w-full overflow-x-auto"):
+                            ui.table(
+                                columns=cols,
+                                rows=recent.to_dict("records"),
+                                row_key="case_id",
+                            ).classes("w-full").props("flat dense bordered")
 
             def handle_submit() -> None:
                 record = report_store.append_report(
@@ -1122,7 +1159,7 @@ def _render_prediction_module(
     today_str = datetime.now(tz=LAGOS_TZ).strftime("%Y-%m-%d")
 
     # Scenario Builder Bar
-    with ui.card().classes("clean-card w-full p-6 gap-4"):
+    with ui.card().classes("clean-card w-full p-4 sm:p-6 gap-4"):
         with ui.row().classes("items-center justify-between w-full flex-wrap gap-2"):
             with ui.column().classes("gap-0"):
                 ui.label("Crime Risk Prediction Console").classes(
@@ -1140,15 +1177,17 @@ def _render_prediction_module(
                 .classes("text-blue-900 text-xs font-semibold px-3")
             )
 
-        with ui.row().classes("w-full gap-3 flex-wrap"):
+        with ui.element("div").classes(
+            "w-full grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3"
+        ):
             p_div = (
                 ui.select(divisions, value=divisions[0], label="Target Division")
-                .classes("w-48")
+                .classes("w-full")
                 .props("outlined dense")
             )
             p_date = (
                 ui.input("Forecast Date", value=today_str)
-                .classes("w-40")
+                .classes("w-full")
                 .props("outlined dense type=date")
             )
             p_time = (
@@ -1157,7 +1196,7 @@ def _render_prediction_module(
                     value=TIME_WINDOW_OPTIONS[4],
                     label="Target Time Window",
                 )
-                .classes("w-56")
+                .classes("w-full")
                 .props("outlined dense")
             )
             p_weapon = (
@@ -1166,16 +1205,18 @@ def _render_prediction_module(
                     value="Firearm",
                     label="Suspected Weapon",
                 )
-                .classes("w-44")
+                .classes("w-full")
                 .props("outlined dense")
             )
             p_sev = (
                 ui.select(list(SEVERITY_OPTIONS), value="High", label="Threat Severity")
-                .classes("w-36")
+                .classes("w-full")
                 .props("outlined dense")
             )
 
-        with ui.row().classes("w-full gap-3 items-center flex-wrap"):
+        with ui.element("div").classes(
+            "w-full grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 items-center"
+        ):
             p_risks = (
                 ui.select(
                     list(RISK_FACTOR_OPTIONS),
@@ -1183,23 +1224,23 @@ def _render_prediction_module(
                     value=["Highway Corridor", "Poor Street Lighting"],
                     label="Risk Factors",
                 )
-                .classes("flex-1 min-w-64")
+                .classes("w-full sm:col-span-2 lg:col-span-1")
                 .props("outlined dense use-chips")
             )
             p_off_gender = (
                 ui.select(list(GENDER_OPTIONS), value="Male", label="Offender Gender")
-                .classes("w-40")
+                .classes("w-full")
                 .props("outlined dense")
             )
             p_vic_gender = (
                 ui.select(list(GENDER_OPTIONS), value="Female", label="Victim Gender")
-                .classes("w-40")
+                .classes("w-full")
                 .props("outlined dense")
             )
             predict_btn = ui.button(
                 "Run Crime Prediction",
                 icon="bolt",
-            ).classes("bg-blue-900 text-white font-semibold px-6 py-2.5 rounded-lg")
+            ).classes("w-full bg-blue-900 text-white font-semibold px-4 py-2.5 rounded-lg")
 
     output_container = ui.column().classes("w-full gap-6 mt-2")
 
@@ -1234,8 +1275,8 @@ def _render_prediction_module(
         output_container.clear()
         with output_container:
             # 3 Hero Cards: WHERE / WHAT / WHEN
-            with ui.row().classes("w-full gap-4 flex-wrap lg:flex-nowrap"):
-                with ui.card().classes(f"clean-card flex-1 p-5 {border_cls}"):
+            with ui.element("div").classes("w-full grid grid-cols-1 md:grid-cols-3 gap-4"):
+                with ui.card().classes(f"clean-card w-full p-5 {border_cls}"):
                     with ui.row().classes("items-center justify-between w-full"):
                         ui.label("WHERE (Predicted Location)").classes(
                             "text-xs uppercase tracking-wider text-slate-500 font-bold"
@@ -1250,7 +1291,7 @@ def _render_prediction_module(
                             f"Spillover Corridor: {', '.join(res.nearby_divisions[:2])}"
                         ).classes("text-xs text-blue-700 font-medium mt-1")
 
-                with ui.card().classes(f"clean-card flex-1 p-5 {border_cls}"):
+                with ui.card().classes(f"clean-card w-full p-5 {border_cls}"):
                     with ui.row().classes("items-center justify-between w-full"):
                         ui.label("WHAT (Predicted Crime)").classes(
                             "text-xs uppercase tracking-wider text-slate-500 font-bold"
@@ -1261,7 +1302,7 @@ def _render_prediction_module(
                         f"Risk Score: {res.risk_score:.0f}/100  |  Confidence: {res.confidence_pct:.1f}%"
                     ).classes("text-xs text-slate-600 font-medium mt-1")
 
-                with ui.card().classes(f"clean-card flex-1 p-5 {border_cls}"):
+                with ui.card().classes(f"clean-card w-full p-5 {border_cls}"):
                     with ui.row().classes("items-center justify-between w-full"):
                         ui.label("WHEN (Peak Window)").classes(
                             "text-xs uppercase tracking-wider text-slate-500 font-bold"
@@ -1273,14 +1314,16 @@ def _render_prediction_module(
                     )
 
             # Visuals & Plain-English XAI Row
-            with ui.row().classes("w-full gap-6 items-start flex-wrap lg:flex-nowrap"):
-                with ui.card().classes("clean-card w-full lg:w-1/2 p-5 gap-2"):
+            with ui.element("div").classes(
+                "w-full grid grid-cols-1 lg:grid-cols-2 gap-5 items-start"
+            ):
+                with ui.card().classes("clean-card w-full p-4 sm:p-5 gap-2"):
                     ui.label("Tactical Hotspot Map (Zone 17)").classes(
                         "text-sm font-bold text-slate-800"
                     )
                     ui.plotly(build_plotly_prediction_map(graph, res)).classes("w-full")
 
-                with ui.card().classes("clean-card w-full lg:w-1/2 p-5 gap-4"):
+                with ui.card().classes("clean-card w-full p-4 sm:p-5 gap-4"):
                     ui.label("Why Did the AI Flag This? (Plain-English XAI)").classes(
                         "text-sm font-bold text-slate-800"
                     )
@@ -1323,7 +1366,7 @@ def _render_prediction_module(
                 risk_factors=req.risk_factors,
             )
             with ui.card().classes("clean-card w-full p-5 gap-3"):
-                with ui.row().classes("items-center justify-between w-full"):
+                with ui.row().classes("items-center justify-between w-full flex-wrap gap-2"):
                     ui.label("Zone 17 Live Threat Ranking (All Divisions)").classes(
                         "text-sm font-bold text-slate-800"
                     )
@@ -1364,9 +1407,10 @@ def _render_prediction_module(
                     }
                     for idx, item in enumerate(zone_ranking, start=1)
                 ]
-                ui.table(columns=rank_cols, rows=rank_rows, row_key="division").classes(
-                    "w-full"
-                ).props("flat dense bordered")
+                with ui.element("div").classes("w-full overflow-x-auto"):
+                    ui.table(columns=rank_cols, rows=rank_rows, row_key="division").classes(
+                        "w-full"
+                    ).props("flat dense bordered")
 
             ui.label(f"Inference Engine: {res.model_source}").classes(
                 "text-xs text-slate-400 text-right w-full"
@@ -1410,24 +1454,28 @@ def _render_analytics_module(
 ) -> None:
     """Module C: Spatial-Temporal Analytics & Lookback Simulator (Admin Only)."""
     # Metrics Summary Row
-    with ui.row().classes("w-full gap-4 flex-wrap"):
-        with ui.card().classes("clean-card flex-1 min-w-44 border-l-4 border-blue-600 p-4"):
+    with ui.element("div").classes("w-full grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4"):
+        with ui.card().classes("clean-card w-full border-l-4 border-blue-600 p-4"):
             ui.label("Total Incidents").classes("text-xs uppercase text-slate-500 font-semibold")
             ui.label(f"{cube.total_incidents:,}").classes("text-2xl font-bold text-slate-800")
-        with ui.card().classes("clean-card flex-1 min-w-44 border-l-4 border-indigo-600 p-4"):
+        with ui.card().classes("clean-card w-full border-l-4 border-indigo-600 p-4"):
             ui.label("Active Divisions (Nodes)").classes(
                 "text-xs uppercase text-slate-500 font-semibold"
             )
             ui.label(f"{graph.num_nodes}").classes("text-2xl font-bold text-slate-800")
-        with ui.card().classes("clean-card flex-1 min-w-44 border-l-4 border-emerald-600 p-4"):
+        with ui.card().classes("clean-card w-full border-l-4 border-emerald-600 p-4"):
             ui.label("Aggregation Window").classes("text-xs uppercase text-slate-500 font-semibold")
             ui.label(f"{cube.window.upper()} (Daily)").classes("text-2xl font-bold text-slate-800")
-        with ui.card().classes("clean-card flex-1 min-w-44 border-l-4 border-amber-500 p-4"):
+        with ui.card().classes("clean-card w-full border-l-4 border-amber-500 p-4"):
             ui.label("Natural Sparsity").classes("text-xs uppercase text-slate-500 font-semibold")
             ui.label(f"{cube.sparsity:.1%}").classes("text-2xl font-bold text-slate-800")
 
-    with ui.card().classes("clean-card w-full p-4"):
-        with ui.tabs().classes("w-full text-blue-900 font-semibold") as sub_tabs:
+    with ui.card().classes("clean-card w-full p-3 sm:p-4"):
+        with (
+            ui.tabs()
+            .classes("w-full text-blue-900 font-semibold")
+            .props("mobile-arrows outside-arrows dense") as sub_tabs
+        ):
             tab_map = ui.tab("1. Spatial Graph & Map")
             tab_cube = ui.tab("2. Space-Time Cube Heatmap")
             tab_trends = ui.tab("3. Category Trends")
@@ -1455,16 +1503,22 @@ def _render_analytics_module(
                 refresh_map()
 
             with ui.tab_panel(tab_cube):
-                with ui.row().classes("items-center gap-4 mb-2"):
+                with ui.element("div").classes("w-full grid grid-cols-1 sm:grid-cols-2 gap-3 mb-3"):
                     cat_options = ["All Categories"] + list(cube.categories)
-                    cat_select = ui.select(
-                        cat_options, value="All Categories", label="Crime Category"
-                    ).classes("w-64")
-                    color_select = ui.select(
-                        ["YlOrRd", "Viridis", "Hot", "Blues"],
-                        value="YlOrRd",
-                        label="Color Scale",
-                    ).classes("w-44")
+                    cat_select = (
+                        ui.select(cat_options, value="All Categories", label="Crime Category")
+                        .classes("w-full")
+                        .props("outlined dense")
+                    )
+                    color_select = (
+                        ui.select(
+                            ["YlOrRd", "Viridis", "Hot", "Blues"],
+                            value="YlOrRd",
+                            label="Color Scale",
+                        )
+                        .classes("w-full")
+                        .props("outlined dense")
+                    )
 
                 heatmap_container = ui.column().classes("w-full")
 
