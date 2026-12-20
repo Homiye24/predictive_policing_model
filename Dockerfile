@@ -12,4 +12,4 @@ RUN uv sync --locked --no-dev --extra visualization
 ENV PORT=8080
 EXPOSE 8080
 
-CMD ["sh", "-c", "uv run predictive-policing dashboard --host 0.0.0.0 --port ${PORT:-8080}"]
+CMD ["sh", "-c", "uv run --no-sync predictive-policing dashboard --host 0.0.0.0 --port ${PORT:-8080}"]
